@@ -690,5 +690,46 @@
             "});"
         ],
         "description": "偏角ソート (整数のみ、atan2 を使わない)。vector<pair<ll, ll>> を x 軸正の向きから反時計回りに並べる。原点は不可、|座標| <= 1e9"
+    },
+    "point2d": {
+        "scope": "cpp",
+        "prefix": "_point2d",
+        "body": [
+            "// 2 次元の点 / ベクトル。main の外に置く。P a(1, 2), b; cin >> b; a + b, a - b, a * 2, a.dot(b), a.cross(b)",
+            "// 座標の型は一番下の using で選ぶ。ll なら |座標| <= 1e9 まで (dot / cross / norm2 が ll に収まる)",
+            "template <class T>",
+            "struct Point2D {",
+            "    T x = 0, y = 0;",
+            "    Point2D() = default;",
+            "    Point2D(T x, T y) : x(x), y(y) {}",
+            "    // ベクトルの和・差・符号反転",
+            "    Point2D operator+(const Point2D& p) const { return {x + p.x, y + p.y}; }",
+            "    Point2D operator-(const Point2D& p) const { return {x - p.x, y - p.y}; }",
+            "    Point2D operator-() const { return {-x, -y}; }",
+            "    // スカラー倍 (p * k, k * p, p / k)。T が整数なら / は切り捨て",
+            "    Point2D operator*(T k) const { return {x * k, y * k}; }",
+            "    Point2D operator/(T k) const { return {x / k, y / k}; }",
+            "    friend Point2D operator*(T k, const Point2D& p) { return p * k; }",
+            "    Point2D& operator+=(const Point2D& p) { return *this = *this + p; }",
+            "    Point2D& operator-=(const Point2D& p) { return *this = *this - p; }",
+            "    Point2D& operator*=(T k) { return *this = *this * k; }",
+            "    Point2D& operator/=(T k) { return *this = *this / k; }",
+            "    // == != < <= > >= (x, y の辞書順)。sort や set / map のキーに使える",
+            "    auto operator<=>(const Point2D&) const = default;",
+            "    // 内積。0 なら直交、> 0 なら鋭角、< 0 なら鈍角",
+            "    T dot(const Point2D& p) const { return x * p.x + y * p.y; }",
+            "    // 外積。> 0 なら p は自分から見て反時計回り側、< 0 なら時計回り側、0 なら平行。絶対値は 2 つのベクトルが張る平行四辺形の面積",
+            "    T cross(const Point2D& p) const { return x * p.y - y * p.x; }",
+            "    // 長さの 2 乗 (整数のまま比較したいとき用) と長さ",
+            "    T norm2() const { return x * x + y * y; }",
+            "    double norm() const { return hypot((double)x, (double)y); }",
+            "    // 反時計回りに 90 度回転",
+            "    Point2D rot90() const { return {-y, x}; }",
+            "    friend istream& operator>>(istream& is, Point2D& p) { return is >> p.x >> p.y; }",
+            "    friend ostream& operator<<(ostream& os, const Point2D& p) { return os << p.x << ' ' << p.y; }",
+            "};",
+            "using P = Point2D<${1|ll,double|}>;"
+        ],
+        "description": "2 次元の点 / ベクトル (main の外に置く)。+ - スカラー倍、比較 (辞書順)、dot (内積)、cross (外積)、norm2 / norm (長さ)、rot90、cin / cout。座標の型は ll か double を選ぶ"
     }
 }

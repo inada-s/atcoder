@@ -32,6 +32,12 @@
         "body": ["const int dx[4] = {1, 0, -1, 0}, dy[4] = {0, 1, 0, -1};"],
         "description": "4 方向"
     },
+    "di dj": {
+        "scope": "cpp",
+        "prefix": "_didj",
+        "body": ["const int di[4] = {1, 0, -1, 0}, dj[4] = {0, 1, 0, -1};"],
+        "description": "4 方向 (グリッドの行 i / 列 j)"
+    },
     "chmax chmin": {
         "scope": "cpp",
         "prefix": "_chmax",

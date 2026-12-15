@@ -28,6 +28,7 @@ atcoder/
 │   ├── attempts.jsonl        # 練習の記録。1 回解くごとに 1 行
 │   ├── code/abc326_a/2026-12-15.cpp   # そのときの解答
 │   ├── problems.json         # 記録した問題の名前と配点 (AtCoder の問題ページから取る)
+│   ├── habits.md             # 繰り返しているミスと対策。/hint が相談のときに見て、/done が再発を書き足す
 │   ├── tags.json             # 問題ごとの分野タグ (記録したときと、/next が問題文から見立てたときに貯まる)
 │   ├── assigned.json         # /next が類題として出した問題と、その復習の元になった問題
 │   ├── config.json           # AtCoder のユーザー ID (提出履歴を取るのに使う)

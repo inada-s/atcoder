@@ -16,3 +16,6 @@ a.out
 
 # tools/setup.sh が張る Boost へのリンク (実体は ~/.local/opt/boost_*。-isystem で読む)
 /lib/boost
+
+# AtCoder Problems から取れた diff と提出履歴 (取り直せる)
+/log/.cache/

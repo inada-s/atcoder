@@ -1,6 +1,6 @@
 # atcoder
 
-Competitive Companion + CPH で AtCoder をやるための VS Code ワークスペース。解答はコミットしない (gitignore 済み)。コミットするのはテンプレート、スニペット、ライブラリ、設定だけ。
+Competitive Companion + CPH で AtCoder をやるための VS Code ワークスペース。解いている最中の解答はコミットしない (gitignore 済み)。コミットするのはテンプレート、スニペット、ライブラリ、設定と、解き終えた問題の記録 (`log/`)。
 
 ## 構成
 
@@ -15,7 +15,20 @@ atcoder/
 │   └── extensions.json       # 推奨拡張 (CPH, Vim, clangd, CodeLLDB)
 ├── tools/
 │   ├── setup.sh              # マシンに依存する設定 (CPH のパス、g++、.clangd) を書く (clone 後に 1 回)
-│   └── cph_input.py          # デバッグ用に CPH のテストケースを in.txt に書き出す
+│   ├── cph_input.py          # デバッグ用に CPH のテストケースを in.txt に書き出す
+│   ├── contest_guard.py      # コンテスト開催中は Claude Code を止めるフック
+│   └── practice.py           # 練習の記録を扱う (対象の特定、問題文と解説の取得、記録、復習期限)。/hint と /done が呼ぶ
+├── CLAUDE.md                 # Claude Code への決まり (コンテスト開催中は何もしない)
+├── .claude/settings.json     # contest_guard.py をフックとして登録する
+├── .claude/skills/
+│   ├── hint/                 # Claude Code の /hint (詰まったときの相談。段階的にヒントを出す)
+│   └── done/                 # Claude Code の /done (解いた直後の振り返り)
+├── log/
+│   ├── attempts.jsonl        # 練習の記録。1 回解くごとに 1 行
+│   ├── code/abc326_a/2026-12-15.cpp   # そのときの解答
+│   ├── problems.json         # 記録した問題の名前と配点 (AtCoder の問題ページから取る)
+│   ├── config.json           # AtCoder のユーザー ID (提出履歴を取るのに使う)
+│   └── .cache/               # AtCoder Problems から取れた diff と提出履歴 (gitignore)
 ├── compile_flags.txt         # clangd 用 (補完・診断)。clangd 本体は WSL は ~/.local/opt/clangd_* (公式バイナリ、sudo 不要)、Mac は Xcode のもの
 ├── .clangd                   # clangd に g++ のヘッダを使わせる。setup.sh が書く (gitignore)
 ├── abc326a.cpp ...           # 解答。CPH がルートに作る (gitignore)
@@ -55,6 +68,29 @@ CPH はテンプレートの場所や `-I` を絶対パスでしか受け付け�
 - `dump(x)` はローカルでだけ stderr に出る (`-DLOCAL`)
 - ACL を使うときは template の `// #include <atcoder/all>` のコメントを外す
 - 自作のライブラリは `.vscode/cp.code-snippets` にスニペットとして持つ (エディタの内容をそのままコピペで提出できるように、自作ヘッダの `#include` は使わない)。追加・編集は JSON を直接編集する (1 件は prefix と body の 2 行)
+
+## 練習の記録
+
+解けなかった問題の復習を後回しにしないための仕組み。Claude Code (`claude`) をこのリポジトリで起動して使う。
+
+- 詰まったら `/hint`。どこまで考えたかを聞かれ、答えではなくヒントが 1 つずつ返ってくる (ヒント 1 問いかけ → ヒント 2 着眼点 → ヒント 3 解法)。「この方針で合ってる?」「どこが悪い?」のような質問もそのまま書ける
+- 解き終えたら (諦めたときも) 同じ会話で `/done`。最後に保存した解答が対象になる。相談していた場合は、その会話から「どこまでヒントが要ったか」「次に活かせる気づき」を抜き出すので、感想は聞かれない。相談なしで解いたときは `/done 自力。境界で 1 回 WA` のように結果と感想を書いてもよい
+- Claude が解答と解説を読み、結果・ヒントの段階・分野タグ・つまずきの種類・気づき・分析を `log/attempts.jsonl` に足して、コミットして push する
+- 解答は `log/code/` に移る (ルートから消える)。同じ問題をもう一度受け取ると、テンプレートから白紙で始まる
+- 次の復習日はその場で決まる。解説 AC と未解決は 3 日後に解き直し、通れば 3 週間後に類題。自力でも時間がかかったら 2 週間後に類題。素直に AC なら復習なし
+- 期限が来ている復習は `python3 tools/practice.py due` で見られる
+- 難しさの目安は配点 (AtCoder の問題ページから取る)。AC したかどうかは `/done` のときに答える
+- [AtCoder Problems](https://kenkoooo.com/atcoder/) の diff と提出履歴は、取れたときだけ記録に足す。止まっていても更新が遅れていても、記録と復習はそのまま動く
+
+## コンテスト開催中は Claude Code を使えない
+
+AtCoder は開催中のコンテストで生成 AI を使うことを禁じているので、うっかり使わないように機械的に止めている。
+
+- このリポジトリで起動した Claude Code は、AtCoder のコンテストが開催中の間、入力もツール実行も受け付けない (`tools/contest_guard.py` をフックにしている)。相談、解答の作成、ライブラリの編集、どれも同じ
+- 対象は ABC だけ。出るコンテストが増えたら、`tools/contest_guard.py` の `TARGETS` に足す (コンテスト ID に当てる正規表現。例: `r"arc\d+"`)
+- 予定は 6 時間ごとに取り直して `log/.cache/contests.json` に貯める。7 日以上取れていないときは、開催中でないと確かめられないので止める
+- いまの判定と手元の予定は `python3 tools/contest_guard.py status` で見られる
+- 止まるのはこのリポジトリで起動した Claude Code だけ。ブラウザの claude.ai や、別のディレクトリで起動した Claude Code は止まらない
 
 ## デバッグ
 

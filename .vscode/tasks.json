@@ -32,6 +32,15 @@
             "presentation": { "reveal": "always", "clear": true, "focus": false }
         },
         {
+            // 問題ページの入力の書式から、入力を読むコードを main に差し込む (tools/gen_input.py)
+            "label": "gen input",
+            "type": "shell",
+            "command": "python3",
+            "args": ["${workspaceFolder}/tools/gen_input.py", "${file}"],
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "clear": true, "focus": false }
+        },
+        {
             // 上の 2 つを順に実行する (launch.json の「Debug (CPH testcase)」が使う)
             "label": "debug: cph testcase",
             "dependsOn": ["cph testcase -> in.txt", "build debug"],

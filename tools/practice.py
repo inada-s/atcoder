@@ -6,6 +6,12 @@
   practice.py editorial [名前]  その問題の公式解説を本文だけにして出す
   practice.py record < JSON     1 回分の記録を attempts.jsonl に足し、コードを log/code/ に移す
   practice.py due               復習期限が来ている問題を JSON で出す
+  practice.py next              次に解く問題を選ぶ材料 (期限が来た復習、最近の出来) を JSON で出す
+  practice.py candidates 文字   まだ解いていない ABC の問題を出す (文字は a〜g。--tag で分野を優先)
+  practice.py tag 問題 タグ...  問題の分野タグを覚える (log/tags.json)
+  practice.py assign 問題 元    問題を、元の問題の復習 (類題) として割り当てる
+  practice.py archive 名前...   記録を付けずに解答を log/code/ へ片づける (--all で AtCoder の解答すべて)
+  practice.py remind            起動時のフック用。復習期限が来ていれば知らせる
   practice.py vocab             使えるタグ・つまずきの種類・結果を出す
 """
 import argparse
@@ -28,6 +34,8 @@ import contest_guard
 ROOT = Path(__file__).resolve().parent.parent
 LOG = ROOT / "log"
 ATTEMPTS = LOG / "attempts.jsonl"
+TAGS_DB = LOG / "tags.json"  # 問題ごとの分野タグ。記録したときと、/next が問題文から見立てたときに貯まる
+ASSIGNED = LOG / "assigned.json"  # /next が類題として出した問題 → 復習の元になった問題
 PROBLEMS = LOG / "problems.json"  # 問題名と配点。AtCoder の問題ページから取ったものを貯める
 # AtCoder Problems から取れたときだけ使う diff と提出履歴。無くても全部動く。コミットしない
 CACHE = LOG / ".cache"
@@ -66,7 +74,7 @@ TAGS = [
 
 
 def today():
-    return dt.datetime.now(JST).date()
+    return contest_guard.now().date()
 
 
 def read_json(path, default):
@@ -375,6 +383,24 @@ def schedule(result, date, previous):
     return None, None
 
 
+def check_tags(tags):
+    bad = [t for t in tags if t not in TAGS]
+    if bad:
+        die(f"知らないタグ {bad} (practice.py vocab で一覧。必要なら TAGS に足す)")
+
+
+def archive(src, pid, date):
+    """解答を log/code/<問題>/<日付>.cpp に移す。"""
+    dest = LOG / "code" / pid / f"{date}.cpp"
+    n = 2
+    while dest.exists():
+        dest = dest.with_name(f"{date}-{n}.cpp")
+        n += 1
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(src, dest)
+    return dest
+
+
 def cmd_record(args):
     rec = json.load(sys.stdin)
     for key in ("file", "problem", "result"):
@@ -382,9 +408,7 @@ def cmd_record(args):
             die(f"{key} が無い")
     if rec["result"] not in RESULTS:
         die(f"result は {list(RESULTS)} のどれか")
-    bad = [t for t in rec.get("tags", []) if t not in TAGS]
-    if bad:
-        die(f"知らないタグ {bad} (practice.py vocab で一覧。必要なら TAGS に足す)")
+    check_tags(rec.get("tags", []))
     bad = [t for t in rec.get("stumbles", []) if t not in STUMBLES]
     if bad:
         die(f"知らないつまずきの種類 {bad} ({STUMBLES} のどれか)")
@@ -404,13 +428,15 @@ def cmd_record(args):
     else:
         nxt, kind = schedule(rec["result"], date, previous)
 
-    dest = LOG / "code" / pid / f"{date}.cpp"
-    n = 2
-    while dest.exists():
-        dest = dest.with_name(f"{date}-{n}.cpp")
-        n += 1
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(src, dest)
+    dest = archive(src, pid, date)
+    if rec.get("tags"):
+        db = read_json(TAGS_DB, {})
+        db[pid] = rec["tags"]
+        write_json(TAGS_DB, db)
+    assigned = read_json(ASSIGNED, {})
+    if pid in assigned:  # /next が類題として出した問題
+        rec.setdefault("reviews", assigned.pop(pid))
+        write_json(ASSIGNED, assigned)
 
     row = {
         "problem": pid,
@@ -437,10 +463,13 @@ def cmd_record(args):
     out(row)
 
 
-# ---- due ----
+# ---- due / next ----
 
-def cmd_due(args):
-    day = dt.date.fromisoformat(args.date) if args.date else today()
+def task_url(pid):
+    return f"https://atcoder.jp/contests/{pid.rsplit('_', 1)[0]}/tasks/{pid}"
+
+
+def due_reviews(day):
     rows = attempts()
     latest = {}
     for a in rows:
@@ -453,8 +482,132 @@ def cmd_due(args):
             b.get("reviews") == a["problem"] and b["date"] >= a["date"] for b in rows
         ):
             continue
-        due.append({k: a.get(k) for k in ("problem", "title", "points", "difficulty", "tags", "result", "date", "next_review", "review_kind")})
-    out(sorted(due, key=lambda a: a["next_review"]))
+        item = {k: a.get(k) for k in ("problem", "title", "points", "difficulty", "tags", "result", "hint_level", "date", "next_review", "review_kind")}
+        item["url"] = task_url(a["problem"])
+        item["days_overdue"] = (day - dt.date.fromisoformat(a["next_review"])).days
+        due.append(item)
+    return sorted(due, key=lambda a: a["next_review"])
+
+
+def cmd_due(args):
+    out(due_reviews(dt.date.fromisoformat(args.date) if args.date else today()))
+
+
+def tried():
+    """手を付けたことのある問題の ID (記録したもの、片づけたもの、解いている最中のもの、AC 済みのもの)。"""
+    done = {a["problem"] for a in attempts()}
+    code = LOG / "code"
+    if code.is_dir():
+        done |= {p.name for p in code.iterdir() if p.is_dir()}
+    for src in solution_files():
+        m = re.search(r"/tasks/([A-Za-z0-9_]+)", "\n".join(src.read_text(encoding="utf-8", errors="replace").splitlines()[:3]))
+        pid = m.group(1) if m else task_id(prob_for(src).get("url"))
+        if pid:
+            done.add(pid)
+    done |= {s["problem_id"] for s in read_json(CACHE / "submissions.json", []) if s["result"] == "AC"}
+    done |= set(read_json(ASSIGNED, {}))
+    return done
+
+
+def latest_abc():
+    """終わっている ABC のうち一番新しい回。コンテスト予定から、無ければ手元の記録から見立てる。"""
+    upcoming = [int(c[3:]) for c in contest_guard.load()["contests"] if re.fullmatch(r"abc\d+", c)]
+    if upcoming:
+        return min(upcoming) - 1
+    known = [int(m.group(1)) for p in tried() if (m := re.fullmatch(r"abc(\d+)_[a-z]", p))]
+    return max(known, default=None)
+
+
+def cmd_next(args):
+    day = today()
+    rows = attempts()
+    by_letter, by_tag = {}, {}
+    for a in rows[-60:]:
+        m = re.fullmatch(r"abc\d+_([a-z])", a["problem"])
+        if m:
+            c = by_letter.setdefault(m.group(1), {"attempts": 0, "self_ac": 0, "self_ac_slow": 0, "editorial_ac": 0, "unsolved": 0})
+            c["attempts"] += 1
+            c[a["result"]] += 1
+        for t in a.get("tags", []):
+            c = by_tag.setdefault(t, {"attempts": 0, "clean": 0})
+            c["attempts"] += 1
+            c["clean"] += a["result"] == "self_ac"
+    letters = {}
+    for pid in tried():
+        m = re.fullmatch(r"abc\d+_([a-z])", pid)
+        if m:
+            letters[m.group(1)] = letters.get(m.group(1), 0) + 1
+    out({
+        "today": str(day),
+        "due": due_reviews(day),
+        "recent_by_letter": dict(sorted(by_letter.items())),
+        "recent_by_tag": by_tag,
+        "tried_by_letter": dict(sorted(letters.items())),
+        "recorded_attempts": len(rows),
+        "latest_abc": latest_abc(),
+    })
+
+
+def cmd_candidates(args):
+    import random
+    if args.tag:
+        check_tags([args.tag])
+    last = latest_abc()
+    if last is None:
+        die("ABC の最新回がわからない (python3 tools/contest_guard.py status で予定を取ってから)")
+    done, db = tried(), read_json(TAGS_DB, {})
+    pool = [f"abc{n}_{args.letter}" for n in range(max(last - args.span + 1, 126), last + 1)]
+    pool = [p for p in pool if p not in done]
+    random.shuffle(pool)
+    if args.tag:  # 分野がわかっていて合うものを先に、わかっていないものを後に。合わないとわかっているものは出さない
+        pool = [p for p in pool if args.tag in db.get(p, [])] + [p for p in pool if p not in db]
+    out([{"problem": p, "url": task_url(p), "tags": db.get(p)} for p in pool[: args.count]])
+
+
+def cmd_tag(args):
+    check_tags(args.tags)
+    db = read_json(TAGS_DB, {})
+    db[args.problem] = args.tags
+    write_json(TAGS_DB, db)
+
+
+def cmd_assign(args):
+    assigned = read_json(ASSIGNED, {})
+    assigned[args.problem] = args.reviews
+    write_json(ASSIGNED, assigned)
+
+
+def cmd_archive(args):
+    if not args.all and not args.names:
+        die("片づける解答の名前か --all を指定する")
+    moved = []
+    for src in solution_files() if args.all else [find_source(n) for n in args.names]:
+        head = "\n".join(src.read_text(encoding="utf-8", errors="replace").splitlines()[:3])
+        m = re.search(r"https://atcoder\.jp/contests/\S+/tasks/([A-Za-z0-9_]+)", head)
+        pid = m.group(1) if m else task_id(prob_for(src).get("url"))
+        if not pid:
+            print(f"{src.name}: AtCoder の問題とわからないので残す", file=sys.stderr)
+            continue
+        date = dt.datetime.fromtimestamp(src.stat().st_mtime, JST).date()
+        name = src.name
+        moved.append({"file": name, "to": archive(src, pid, date).relative_to(ROOT).as_posix()})
+    out(moved)
+
+
+def cmd_remind(args):
+    """起動時のフック。期限が来た復習があれば、ユーザーと Claude の両方に知らせる。何があっても起動は邪魔しない。"""
+    try:
+        due = due_reviews(today())
+        if not due:
+            return
+        names = "、".join(a["problem"] for a in due[:5]) + (" ほか" if len(due) > 5 else "")
+        msg = f"復習期限が来ている問題: {len(due)} 問 ({names})。/next で今日のメニューを出せます。"
+        print(json.dumps({
+            "systemMessage": msg,
+            "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg},
+        }, ensure_ascii=False))
+    except Exception:
+        pass
 
 
 def cmd_vocab(args):
@@ -469,6 +622,13 @@ def main():
     p = sub.add_parser("editorial"); p.add_argument("name", nargs="?"); p.set_defaults(fn=cmd_editorial)
     p = sub.add_parser("record"); p.set_defaults(fn=cmd_record)
     p = sub.add_parser("due"); p.add_argument("--date"); p.set_defaults(fn=cmd_due)
+    p = sub.add_parser("next"); p.set_defaults(fn=cmd_next)
+    p = sub.add_parser("candidates"); p.add_argument("letter", choices=list("abcdefg")); p.add_argument("--tag")
+    p.add_argument("--count", type=int, default=6); p.add_argument("--span", type=int, default=200); p.set_defaults(fn=cmd_candidates)
+    p = sub.add_parser("tag"); p.add_argument("problem"); p.add_argument("tags", nargs="+"); p.set_defaults(fn=cmd_tag)
+    p = sub.add_parser("assign"); p.add_argument("problem"); p.add_argument("reviews"); p.set_defaults(fn=cmd_assign)
+    p = sub.add_parser("archive"); p.add_argument("names", nargs="*"); p.add_argument("--all", action="store_true"); p.set_defaults(fn=cmd_archive)
+    p = sub.add_parser("remind"); p.set_defaults(fn=cmd_remind)
     p = sub.add_parser("vocab"); p.set_defaults(fn=cmd_vocab)
     args = ap.parse_args()
     args.fn(args)

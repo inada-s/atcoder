@@ -1,6 +1,6 @@
 // $name$  $url$
 // 開始 $date$ $time$ JST
-// 自作スニペット https://github.com/inada-s/atcoder/blob/main/.vscode/cp.code-snippets
+// コードスニペット https://github.com/inada-s/atcoder/blob/main/.vscode/cp.code-snippets
 #include <bits/stdc++.h>
 // #include <atcoder/all>
 using namespace std;

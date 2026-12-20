@@ -43,6 +43,10 @@
   "points": 400,
   "title": "D - Repeated Sequence"
  },
+ "abc386_d": {
+  "points": 425,
+  "title": "D - Diagonal Separation"
+ },
  "abc442_d": {
   "points": 400,
   "title": "D - Swap and Range Sum"

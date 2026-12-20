@@ -3,6 +3,7 @@
         "divyanshuagrawal.competitive-programming-helper",
         "vscodevim.vim",
         "llvm-vs-code-extensions.vscode-clangd",
-        "vadimcn.vscode-lldb"
+        "vadimcn.vscode-lldb",
+        "actboy168.tasks"
     ]
 }

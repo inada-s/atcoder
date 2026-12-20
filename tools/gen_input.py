@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """問題ページの「入力」の書式とサンプルから、入力を読むコードを作って解答ファイルに差し込む。
 
-  python3 tools/gen_input.py <解答の .cpp>     # main の中 (setprecision の行の後) に差し込む
+  python3 tools/gen_input.py <解答の .cpp>     # solve の中に差し込む (古いテンプレートの解答は main の中)
   python3 tools/gen_input.py <問題の URL>      # 標準出力に出すだけ
 
 - 問題の URL は .cpp の 1 行目のコメント (テンプレートが書く) から取る。
@@ -670,17 +670,24 @@ def problem_url(src: Path) -> str:
 def insert(src: Path, code: list[str]) -> bool:
     lines = src.read_text(encoding="utf-8").split("\n")
     try:
-        start = next(i for i, ln in enumerate(lines) if re.match(r"\s*int\s+main\s*\(", ln))
-        ret = next(i for i in range(start, len(lines)) if re.match(r"\s*return\s+0\s*;", lines[i]))
+        # いまのテンプレートは solve の中に書く。古いテンプレートの解答は main の中 (setprecision の行の後)
+        solve = next((i for i, ln in enumerate(lines) if re.match(r"void\s+solve\s*\(", ln)), None)
+        if solve is not None:
+            start = solve
+            end = next(i for i in range(start, len(lines)) if lines[i].startswith("}"))
+        else:
+            start = next(i for i, ln in enumerate(lines) if re.match(r"\s*int\s+main\s*\(", ln))
+            end = next(i for i in range(start, len(lines)) if re.match(r"\s*return\s+0\s*;", lines[i]))
     except StopIteration:
         return False
     at = start + 1
-    for i in range(start + 1, ret):
-        if re.search(r"sync_with_stdio|cin\.tie|setprecision", lines[i]):
-            at = i + 1
-    if any(ln.strip() for ln in lines[at:ret]):
+    if solve is None:
+        for i in range(start + 1, end):
+            if re.search(r"sync_with_stdio|cin\.tie|setprecision", lines[i]):
+                at = i + 1
+    if any(ln.strip() for ln in lines[at:end]):
         return False  # もう何か書いてある
-    lines[at:ret] = ["    " + c for c in code] + [""]
+    lines[at:end] = ["    " + c for c in code] + ([] if solve is not None else [""])
     src.write_text("\n".join(lines), encoding="utf-8")
     return True
 
@@ -706,10 +713,10 @@ def main() -> int:
         print("\n".join(code))
         return 0
     if insert(src, code):
-        print(f"{src.name} の main に入力のコードを書きました ({url})")
+        print(f"{src.name} に入力のコードを書きました ({url})")
         print("\n".join(code))
         return 0
-    print(f"{src.name} の main にもう何か書いてあるので、差し込まずに出力だけします:", file=sys.stderr)
+    print(f"{src.name} にもう何か書いてあるので、差し込まずに出力だけします:", file=sys.stderr)
     print("\n".join(code))
     return 1
 

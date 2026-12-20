@@ -12,7 +12,7 @@ atcoder/
 ├── .vscode/
 │   ├── settings.json         # CPH / clangd / デバッグの設定 (パスに依存しないもの)
 │   ├── cp.code-snippets      # C++ スニペット。全部 _ 始まり (_bfs, _dijkstra, _uf, _memo1 など)。_ を打つと一覧が出る
-│   └── extensions.json       # 推奨拡張 (CPH, Vim, clangd, CodeLLDB)
+│   └── extensions.json       # 推奨拡張 (CPH, Vim, clangd, CodeLLDB, Tasks)
 ├── tools/
 │   ├── setup.sh              # マシンに依存する設定 (CPH のパス、g++、.clangd) を書く (clone 後に 1 回)
 │   ├── cph_input.py          # デバッグ用に CPH のテストケースを in.txt に書き出す
@@ -67,12 +67,23 @@ CPH はテンプレートの場所や `-I` を絶対パスでしか受け付け�
 ## 使い方
 
 - コンテスト・過去問どちらも同じ。問題ページで Competitive Companion のアイコンを押すと、`abc326a.cpp` がテンプレートから作られて開く
-- 入力を読むコードは `Ctrl+Shift+P` →「Tasks: Run Task」→「gen input」で main に差し込める (`python3 tools/gen_input.py abc326a.cpp` と同じ)。問題ページの「入力」の書式を規則どおりに読むだけで、生成 AI は使わない。変数名は書式のまま (`N`, `A`)、型は問題文とサンプルから決める (整数は `ll`)。`query_i` の形式は種類ごとの `if` に、`case_i` の形式はテストケースのループになる。読めない書式 (三角形に並ぶ行列など) はその行から下を書式のコメントで残す。main に何か書いた後は差し込まずに表示だけする
+- 入力を読むコードは `Ctrl+Shift+P` →「Tasks: Run Task」→「gen input」で `solve` に差し込める (`python3 tools/gen_input.py abc326a.cpp` と同じ)。問題ページの「入力」の書式を規則どおりに読むだけで、生成 AI は使わない。変数名は書式のまま (`N`, `A`)、型は問題文とサンプルから決める (整数は `ll`)。`query_i` の形式は種類ごとの `if` に、`case_i` の形式はテストケースのループになる。読めない書式 (三角形に並ぶ行列など) はその行から下を書式のコメントで残す。`solve` に何か書いた後は差し込まずに表示だけする
+- 解は `solve` の中に書く。引数の名前が `cin` / `cout` なので、main に書くのと同じ書き方でよい。途中で終わるときは `return;`。グローバル変数と `static` は使わない (ランダムテストで `solve` を何度も呼ぶため)
 - 書いたら CPH のジャッジビュー (`Ctrl+Alt+B`) で Run All。サンプルの追加や編集もそこでできる
 - 提出はブラウザで。ファイルをコピーして貼り付ける (CPH は AtCoder への提出に未対応)
 - 同じ問題をもう一度受け取ると、既存の `abc326a.cpp` がそのまま開く (上書きされない)
 - ACL を使うときは template の `// #include <atcoder/all>` のコメントを外す
 - 自作のライブラリは `.vscode/cp.code-snippets` にスニペットとして持つ (エディタの内容をそのままコピペで提出できるように、自作ヘッダの `#include` は使わない)。追加・編集は JSON を直接編集する (1 件は prefix と body の 2 行)
+
+## ランダムテスト
+
+WA の原因がわからないときは、愚直解と突き合わせる。テンプレートに枠が入っている。
+
+1. `naive` に愚直解を書く (`solve` と同じように `cin` から読んで `cout` に出す)。`naive` は `solve` より上にあるので、書いている間は `solve` の先頭に `return naive(cin, cout);` と書けば、CPH のサンプルで `naive` を試せる (終わったら消す)
+2. `gen` に小さい入力の生成を書く。`rnd(l, r)` は l 以上 r 以下の乱数。`cout` に入力の書式どおりに出す
+3. 解答の `.cpp` を開いて、ステータスバー (画面の一番下) の「stress」ボタンを押す。`Ctrl+Shift+B` でも同じ (「stress」タスク。ボタンは Tasks 拡張が出す。CPH と同じフラグでビルドして、環境変数 `STRESS` を付けて実行する)。手で打つなら `g++-15 -std=gnu++23 -O2 abc326a.cpp && STRESS=1 ./a.out`
+
+seed 0〜999 で `solve` と `naive` の出力を比べ、食い違ったら入力と両方の出力を表示して止まる。全部合えば `ok`。`gen` が何も出力しなかったら `gen is empty` と出て止まる。`STRESS` が無い実行 (CPH、ジャッジ) はふつうに `solve` だけが動くので、そのまま提出できる。
 
 ## 練習の記録
 

@@ -4,6 +4,7 @@
         {
             // デバッグ用ビルド。最適化なし + デバッグ情報 + STL の範囲チェック (_GLIBCXX_DEBUG)
             "label": "build debug",
+            "options": { "statusbar": { "hide": true } },  // Tasks 拡張のステータスバーには出さない
             "type": "shell",
             "command": "${config:cph.language.cpp.Command}",  // tools/setup.sh が書く g++-NN のフルパス
             "args": [
@@ -25,6 +26,7 @@
         {
             // CPH のテストケース (番号を聞く) の入力を in.txt に書き出す
             "label": "cph testcase -> in.txt",
+            "options": { "statusbar": { "hide": true } },  // Tasks 拡張のステータスバーには出さない
             "type": "shell",
             "command": "python3",
             "args": ["${workspaceFolder}/tools/cph_input.py", "${file}", "${input:testcase}"],
@@ -32,8 +34,9 @@
             "presentation": { "reveal": "always", "clear": true, "focus": false }
         },
         {
-            // 問題ページの入力の書式から、入力を読むコードを main に差し込む (tools/gen_input.py)
+            // 問題ページの入力の書式から、入力を読むコードを solve に差し込む (tools/gen_input.py)
             "label": "gen input",
+            "options": { "statusbar": { "hide": true } },  // Tasks 拡張のステータスバーには出さない
             "type": "shell",
             "command": "python3",
             "args": ["${workspaceFolder}/tools/gen_input.py", "${file}"],
@@ -41,8 +44,20 @@
             "presentation": { "reveal": "always", "clear": true, "focus": false }
         },
         {
+            // ランダムテスト。CPH と同じフラグでビルドし、環境変数 STRESS を付けて実行する (テンプレートの main が solve と naive を比べる)
+            // ステータスバーの「stress」ボタン (Tasks 拡張) か、既定のビルドタスクなので Ctrl+Shift+B (Mac は Cmd+Shift+B) で動く
+            "label": "stress",
+            "options": { "statusbar": { "label": "$(beaker) stress", "detail": "ランダムテスト: solve と naive を比べる" } },  // Tasks 拡張 (actboy168.tasks) がステータスバーにボタンを出す
+            "type": "shell",
+            "command": "${config:cph.language.cpp.Command} ${config:cph.language.cpp.Args} '${file}' -o '${workspaceFolder}/.cph/${fileBasenameNoExtension}.stress' && STRESS=1 '${workspaceFolder}/.cph/${fileBasenameNoExtension}.stress'",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "clear": true, "focus": false }
+        },
+        {
             // 上の 2 つを順に実行する (launch.json の「Debug (CPH testcase)」が使う)
             "label": "debug: cph testcase",
+            "options": { "statusbar": { "hide": true } },  // Tasks 拡張のステータスバーには出さない
             "dependsOn": ["cph testcase -> in.txt", "build debug"],
             "dependsOrder": "sequence",
             "problemMatcher": []
